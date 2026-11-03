@@ -20,15 +20,17 @@ import (
 
 // ServerConfig configures the MITM proxy listener.
 type ServerConfig struct {
-	Addr              string
-	CA                *certs.CA
-	CertManager       *certs.CertificateManager
-	Storage           *storage.RingBuffer
-	Rules             *rules.Manager
-	InsecureTLS       bool
-	OnSessionCreated  func(*storage.Session)
-	OnSessionUpdated  func(*storage.Session)
-	OnWebSocketFrame  func(string, storage.WebSocketFrame)
+	Addr               string
+	CA                 *certs.CA
+	CertManager        *certs.CertificateManager
+	Storage            *storage.RingBuffer
+	Rules              *rules.Manager
+	InsecureTLS        bool
+	UpstreamProxyURL   string
+	OnSessionCreated   func(*storage.Session)
+	OnSessionUpdated   func(*storage.Session)
+	OnWebSocketFrame   func(string, storage.WebSocketFrame)
+	OnBreakpointPaused func(*rules.PendingBreakpoint)
 }
 
 // Server is the high-performance MITM proxy server.
@@ -56,9 +58,14 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cfg.Addr = ":9090"
 	}
 
+	fwd, err := NewForwarder(cfg.InsecureTLS, cfg.UpstreamProxyURL)
+	if err != nil {
+		return nil, err
+	}
+
 	s := &Server{
 		cfg:       cfg,
-		forwarder: NewForwarder(cfg.InsecureTLS),
+		forwarder: fwd,
 	}
 
 	s.httpServer = &http.Server{
@@ -189,11 +196,92 @@ func (s *Server) handlePlainHTTP(w http.ResponseWriter, req *http.Request) {
 		s.cfg.OnSessionCreated(session)
 	}
 
+	// Global Throttle
+	if globalDelay, _ := s.cfg.Rules.GetGlobalThrottle(); globalDelay > 0 {
+		rules.ApplyDelay(req.Context(), globalDelay)
+	}
+
 	// Rules Engine matching
 	matchedRule := s.cfg.Rules.FindMatchingRule(req)
 
 	if matchedRule != nil && matchedRule.Action.DelayMs > 0 {
 		rules.ApplyDelay(req.Context(), matchedRule.Action.DelayMs)
+	}
+
+	// Active Breakpoint handling
+	if matchedRule != nil && matchedRule.Action.IsBreakpoint {
+		bp := &rules.PendingBreakpoint{
+			ID:         fmt.Sprintf("bp-%d", time.Now().UnixNano()),
+			SessionID:  sessionID,
+			URL:        fullURL,
+			Method:     req.Method,
+			Headers:    req.Header.Clone(),
+			Body:       safeString(reqBody),
+			CreatedAt:  time.Now(),
+		}
+		if s.cfg.OnBreakpointPaused != nil {
+			s.cfg.OnBreakpointPaused(bp)
+		}
+		mod, err := s.cfg.Rules.Breakpoints.Pause(bp)
+		if err == nil {
+			if mod.Action == "drop" {
+				http.Error(w, "Connection dropped by breakpoint", http.StatusServiceUnavailable)
+				return
+			}
+			if mod.OverrideBody != "" {
+				reqBody = []byte(mod.OverrideBody)
+				session.RequestBody = reqBody
+				session.RequestBodyStr = mod.OverrideBody
+			}
+		}
+	}
+
+	// Map Local File
+	if matchedRule != nil && matchedRule.Action.MapLocalPath != "" {
+		fileBytes, contentType, err := rules.LoadLocalFile(matchedRule.Action.MapLocalPath)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Map Local error: %v", err), http.StatusNotFound)
+			return
+		}
+		status := http.StatusOK
+		if matchedRule.Action.OverrideStatus > 0 {
+			status = matchedRule.Action.OverrideStatus
+		}
+		modHeaders := http.Header{}
+		modHeaders.Set("Content-Type", contentType)
+		modHeaders.Set("X-TrafficLens-Map-Local", matchedRule.Action.MapLocalPath)
+		for k, v := range matchedRule.Action.SetHeaders {
+			modHeaders.Set(k, v)
+		}
+
+		session.StatusCode = status
+		session.StatusText = http.StatusText(status)
+		session.ResponseHeaders = modHeaders
+		session.ResponseBody = fileBytes
+		session.ResponseBodyStr = safeString(fileBytes)
+		session.ResponseSize = int64(len(fileBytes))
+		session.DurationMs = time.Since(startTime).Milliseconds()
+		session.Modified = true
+		session.ContentType = contentType
+
+		s.cfg.Storage.Update(session)
+		if s.cfg.OnSessionUpdated != nil {
+			s.cfg.OnSessionUpdated(session)
+		}
+
+		copyHeaders(w.Header(), modHeaders)
+		w.WriteHeader(status)
+		_, _ = w.Write(fileBytes)
+		return
+	}
+
+	// Map Remote Redirection
+	if matchedRule != nil && matchedRule.Action.MapRemoteURL != "" {
+		if rewritten, err := rules.RewriteRemoteURL(fullURL, matchedRule.Action.MapRemoteURL); err == nil {
+			fullURL = rewritten
+			session.URL = fullURL
+			session.Modified = true
+		}
 	}
 
 	// Status or Body Override (Mock)
@@ -298,8 +386,61 @@ func (s *Server) handleConnect(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// Check for SSL Passthrough whitelist
+	if s.cfg.Rules.IsSSLPassthrough(req.Host) {
+		go s.handlePassthrough(clientConn, req.Host)
+		return
+	}
+
 	// Hand over connection to TLS MITM interceptor
 	go s.interceptTLS(clientConn, req.Host)
+}
+
+func (s *Server) handlePassthrough(clientConn net.Conn, targetHost string) {
+	defer clientConn.Close()
+
+	dest := targetHost
+	if !strings.Contains(dest, ":") {
+		dest = net.JoinHostPort(dest, "443")
+	}
+
+	upstreamConn, err := net.DialTimeout("tcp", dest, 10*time.Second)
+	if err != nil {
+		return
+	}
+	defer upstreamConn.Close()
+
+	session := &storage.Session{
+		ID:         fmt.Sprintf("sess-%d-pass", time.Now().UnixNano()),
+		Timestamp:  time.Now(),
+		Method:     "CONNECT",
+		URL:        "https://" + targetHost,
+		Scheme:     "https",
+		Host:       targetHost,
+		Protocol:   "TCP Tunnel (Passthrough)",
+		ClientIP:   clientConn.RemoteAddr().String(),
+		StatusCode: 200,
+		StatusText: "Connection Established (Passthrough)",
+	}
+	s.cfg.Storage.Add(session)
+	if s.cfg.OnSessionCreated != nil {
+		s.cfg.OnSessionCreated(session)
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		_, _ = io.Copy(upstreamConn, clientConn)
+	}()
+
+	go func() {
+		defer wg.Done()
+		_, _ = io.Copy(clientConn, upstreamConn)
+	}()
+
+	wg.Wait()
 }
 
 func (s *Server) interceptTLS(rawConn net.Conn, targetHost string) {
@@ -378,11 +519,90 @@ func (s *Server) handleDecryptedRequest(tlsConn net.Conn, req *http.Request, tar
 		s.cfg.OnSessionCreated(session)
 	}
 
+	// Global Throttle
+	if globalDelay, _ := s.cfg.Rules.GetGlobalThrottle(); globalDelay > 0 {
+		rules.ApplyDelay(req.Context(), globalDelay)
+	}
+
 	// Check Rules
 	matchedRule := s.cfg.Rules.FindMatchingRule(req)
 
 	if matchedRule != nil && matchedRule.Action.DelayMs > 0 {
 		rules.ApplyDelay(req.Context(), matchedRule.Action.DelayMs)
+	}
+
+	// Active Breakpoint handling
+	if matchedRule != nil && matchedRule.Action.IsBreakpoint {
+		bp := &rules.PendingBreakpoint{
+			ID:         fmt.Sprintf("bp-%d", time.Now().UnixNano()),
+			SessionID:  sessionID,
+			URL:        fullURL,
+			Method:     req.Method,
+			Headers:    req.Header.Clone(),
+			Body:       safeString(reqBody),
+			CreatedAt:  time.Now(),
+		}
+		if s.cfg.OnBreakpointPaused != nil {
+			s.cfg.OnBreakpointPaused(bp)
+		}
+		mod, err := s.cfg.Rules.Breakpoints.Pause(bp)
+		if err == nil {
+			if mod.Action == "drop" {
+				writeDecryptedResponse(tlsConn, 503, nil, []byte("Connection dropped by breakpoint"))
+				return true
+			}
+			if mod.OverrideBody != "" {
+				reqBody = []byte(mod.OverrideBody)
+				session.RequestBody = reqBody
+				session.RequestBodyStr = mod.OverrideBody
+			}
+		}
+	}
+
+	// Map Local File
+	if matchedRule != nil && matchedRule.Action.MapLocalPath != "" {
+		fileBytes, contentType, err := rules.LoadLocalFile(matchedRule.Action.MapLocalPath)
+		if err != nil {
+			writeDecryptedResponse(tlsConn, 404, nil, []byte(fmt.Sprintf("Map Local error: %v", err)))
+			return true
+		}
+		status := http.StatusOK
+		if matchedRule.Action.OverrideStatus > 0 {
+			status = matchedRule.Action.OverrideStatus
+		}
+		modHeaders := http.Header{}
+		modHeaders.Set("Content-Type", contentType)
+		modHeaders.Set("X-TrafficLens-Map-Local", matchedRule.Action.MapLocalPath)
+		for k, v := range matchedRule.Action.SetHeaders {
+			modHeaders.Set(k, v)
+		}
+
+		session.StatusCode = status
+		session.StatusText = http.StatusText(status)
+		session.ResponseHeaders = modHeaders
+		session.ResponseBody = fileBytes
+		session.ResponseBodyStr = safeString(fileBytes)
+		session.ResponseSize = int64(len(fileBytes))
+		session.DurationMs = time.Since(startTime).Milliseconds()
+		session.Modified = true
+		session.ContentType = contentType
+
+		s.cfg.Storage.Update(session)
+		if s.cfg.OnSessionUpdated != nil {
+			s.cfg.OnSessionUpdated(session)
+		}
+
+		writeDecryptedResponse(tlsConn, status, modHeaders, fileBytes)
+		return strings.EqualFold(req.Header.Get("Connection"), "close")
+	}
+
+	// Map Remote Redirection
+	if matchedRule != nil && matchedRule.Action.MapRemoteURL != "" {
+		if rewritten, err := rules.RewriteRemoteURL(fullURL, matchedRule.Action.MapRemoteURL); err == nil {
+			fullURL = rewritten
+			session.URL = fullURL
+			session.Modified = true
+		}
 	}
 
 	// Status or Body Override (Mock)

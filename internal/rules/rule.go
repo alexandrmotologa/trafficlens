@@ -23,6 +23,9 @@ type RuleAction struct {
 	DelayMs        int               `json:"delayMs,omitempty"`        // Simulated latency in milliseconds
 	RateLimitKbps  int               `json:"rateLimitKbps,omitempty"`  // Simulated bandwidth cap (KB/s)
 	IsBreakpoint   bool              `json:"isBreakpoint,omitempty"`   // Pause for manual editing in Web UI
+	MapLocalPath   string            `json:"mapLocalPath,omitempty"`   // Local file path to serve directly
+	MapRemoteURL   string            `json:"mapRemoteURL,omitempty"`   // Redirect request to different target origin
+	SSLPassthrough bool              `json:"sslPassthrough,omitempty"` // Tunnel raw TLS without MITM decryption
 }
 
 // Rule is a single mocking, rewriting, or throttling rule.

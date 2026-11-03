@@ -189,3 +189,49 @@ func TestDiffReport(t *testing.T) {
 		t.Errorf("body diff incomplete: %v", report.BodyDiffs)
 	}
 }
+
+func TestPostmanExport(t *testing.T) {
+	reqHeaders := http.Header{}
+	reqHeaders.Set("Authorization", "Bearer jwt-token-xyz")
+	reqHeaders.Set("Accept", "application/json")
+
+	session := &Session{
+		ID:             "sess-postman",
+		Method:         "GET",
+		URL:            "https://api.github.com/repos/octocat/Hello-World/issues?state=open",
+		Host:           "api.github.com",
+		Path:           "/repos/octocat/Hello-World/issues",
+		Protocol:       "HTTP/2.0",
+		RequestHeaders: reqHeaders,
+		Query:          map[string]string{"state": "open"},
+		StatusCode:     200,
+		StatusText:     "OK",
+	}
+
+	postmanBytes, err := ExportToPostman([]*Session{session}, "GitHub API Collection")
+	if err != nil {
+		t.Fatalf("ExportToPostman failed: %v", err)
+	}
+
+	var parsed PostmanCollection
+	if err := json.Unmarshal(postmanBytes, &parsed); err != nil {
+		t.Fatalf("invalid Postman JSON: %v", err)
+	}
+
+	if parsed.Info.Name != "GitHub API Collection" {
+		t.Errorf("expected collection name 'GitHub API Collection', got %s", parsed.Info.Name)
+	}
+	if len(parsed.Item) != 1 {
+		t.Fatalf("expected 1 folder (host), got %d", len(parsed.Item))
+	}
+	if parsed.Item[0].Name != "api.github.com" {
+		t.Errorf("expected folder name 'api.github.com', got %s", parsed.Item[0].Name)
+	}
+	if len(parsed.Item[0].Item) != 1 {
+		t.Fatalf("expected 1 request inside folder, got %d", len(parsed.Item[0].Item))
+	}
+	if parsed.Item[0].Item[0].Request.Method != "GET" {
+		t.Errorf("expected GET method in Postman item")
+	}
+}
+

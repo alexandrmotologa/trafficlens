@@ -10,6 +10,10 @@ import {
   Download,
   Sliders,
   Search,
+  Globe,
+  Gauge,
+  PauseCircle,
+  HelpCircle,
 } from 'lucide-react';
 import { ServerStatus } from '../types';
 
@@ -32,6 +36,12 @@ interface NavbarProps {
   onOpenRules: () => void;
   onOpenCA: () => void;
   onOpenExport: () => void;
+  systemProxyEnabled: boolean;
+  onToggleSystemProxy: () => void;
+  throttlePreset: string;
+  onChangeThrottle: (preset: string) => void;
+  pendingBreakpointsCount: number;
+  onOpenBreakpoints: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -53,6 +63,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenRules,
   onOpenCA,
   onOpenExport,
+  systemProxyEnabled,
+  onToggleSystemProxy,
+  throttlePreset,
+  onChangeThrottle,
+  pendingBreakpointsCount,
+  onOpenBreakpoints,
 }) => {
   return (
     <header className="h-14 border-b border-dark-600 bg-dark-800 px-4 flex items-center justify-between gap-3 text-xs shrink-0 select-none">
@@ -79,6 +95,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             {status?.proxyAddress || ':9090'}
           </div>
 
+          {/* System Proxy 1-Click Toggle */}
+          <button
+            onClick={onToggleSystemProxy}
+            className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded border transition-colors ${
+              systemProxyEnabled
+                ? 'bg-sky-950/80 border-sky-600 text-sky-300 hover:bg-sky-900/80'
+                : 'bg-dark-900 border-dark-600 text-slate-400 hover:text-white'
+            }`}
+            title="Toggle native operating system proxy routing"
+          >
+            <Globe className={`w-3.5 h-3.5 ${systemProxyEnabled ? 'text-sky-400 animate-spin-slow' : 'text-slate-500'}`} />
+            <span>Sys Proxy: <strong>{systemProxyEnabled ? 'ON' : 'OFF'}</strong></span>
+          </button>
+
+          {/* CA Trust Button */}
           <button
             onClick={onOpenCA}
             className={`flex items-center gap-1 px-2 py-0.5 rounded border transition-colors ${
@@ -103,10 +134,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="relative flex-1">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
+            id="searchInput"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by URL, host, or payload..."
+            placeholder="Search URL, host, or payload (Ctrl+K)..."
             className="w-full bg-dark-900 border border-dark-600 rounded pl-8 pr-3 py-1 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors font-mono"
           />
           {searchQuery && (
@@ -145,21 +177,36 @@ export const Navbar: React.FC<NavbarProps> = ({
           <option value="5xx">5xx Server Err</option>
         </select>
 
-        <select
-          value={protocolFilter}
-          onChange={(e) => setProtocolFilter(e.target.value)}
-          className="bg-dark-900 border border-dark-600 rounded px-2 py-1 text-slate-200 focus:outline-none focus:border-sky-500 font-mono"
-        >
-          <option value="ALL">All Protocols</option>
-          <option value="HTTP">HTTP/1 & 2</option>
-          <option value="WebSocket">WebSocket</option>
-          <option value="gRPC-Web">gRPC-Web</option>
-          <option value="SSE">SSE</option>
-        </select>
+        {/* Throttler Preset Dropdown */}
+        <div className="flex items-center gap-1 bg-dark-900 border border-dark-600 rounded px-1.5 py-0.5">
+          <Gauge className={`w-3.5 h-3.5 ${throttlePreset !== 'none' ? 'text-amber-400' : 'text-slate-500'}`} />
+          <select
+            value={throttlePreset}
+            onChange={(e) => onChangeThrottle(e.target.value)}
+            className="bg-transparent text-slate-200 focus:outline-none font-mono text-[10px]"
+            title="Global network throttling and latency profile"
+          >
+            <option value="none">No Throttle</option>
+            <option value="slow3g">Slow 3G (400ms, 400k)</option>
+            <option value="fast3g">Fast 3G (150ms, 1.6M)</option>
+            <option value="4g">4G LTE (50ms, 10M)</option>
+            <option value="offline">Offline Mode</option>
+          </select>
+        </div>
       </div>
 
       {/* Action Buttons */}
       <div className="flex items-center gap-1.5">
+        {pendingBreakpointsCount > 0 && (
+          <button
+            onClick={onOpenBreakpoints}
+            className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 border border-amber-500 text-white font-bold animate-pulse"
+          >
+            <PauseCircle className="w-3.5 h-3.5" />
+            <span>Paused ({pendingBreakpointsCount})</span>
+          </button>
+        )}
+
         <button
           onClick={() => setIsPaused(!isPaused)}
           className={`flex items-center gap-1 px-2.5 py-1 rounded border transition-colors ${
@@ -167,7 +214,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ? 'bg-amber-600/20 border-amber-600 text-amber-300 hover:bg-amber-600/30'
               : 'bg-dark-700 border-dark-600 text-slate-200 hover:bg-dark-600 hover:text-white'
           }`}
-          title={isPaused ? 'Resume recording' : 'Pause recording'}
+          title={isPaused ? 'Resume recording (Space)' : 'Pause recording (Space)'}
         >
           {isPaused ? <Play className="w-3.5 h-3.5 text-amber-400" /> : <Pause className="w-3.5 h-3.5 text-sky-400" />}
           <span>{isPaused ? 'Resume' : 'Pause'}</span>
@@ -176,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           onClick={onClear}
           className="p-1.5 rounded border border-dark-600 bg-dark-700 text-slate-300 hover:bg-rose-950/40 hover:text-rose-300 hover:border-rose-800 transition-colors"
-          title="Clear all sessions"
+          title="Clear all sessions (Backspace)"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>

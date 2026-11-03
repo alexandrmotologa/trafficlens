@@ -245,3 +245,47 @@ trafficlens/
   - `trafficlens ca export`
 - [x] Comprehensive automated test suite validating the entire proxy pipeline under simulated loads.
 - [x] Build single-binary distribution test.
+
+---
+
+## 4. Advanced Capabilities & Usability Enhancements
+
+### Task 9: Map Local, Map Remote & SSL Passthrough
+- [x] Implement `MapLocal` in `internal/rules/`:
+  - Load local files from disk upon URL match and return with auto-detected MIME content-type.
+- [x] Implement `MapRemote` in `internal/rules/`:
+  - Transparently redirect matching traffic from one origin to another (e.g. production to localhost).
+- [x] Implement `SSL Passthrough` in `internal/proxy/server.go`:
+  - Whitelist domains (e.g. certificate pinned or telemetry services) to bypass TLS MITM decryption via pure TCP tunneling.
+- [x] Unit and integration tests for Map Local, Map Remote, and SSL Passthrough.
+
+### Task 10: Upstream Proxy Chaining (Corporate VPN & SOCKS5)
+- [x] Implement `--upstream-proxy` in `internal/proxy/forwarder.go`:
+  - Support chaining TrafficLens through existing HTTP, HTTPS, or SOCKS5 upstream proxies.
+- [x] Add CLI flag `--upstream-proxy` in `cmd/trafficlens/main.go`.
+
+### Task 11: Global Network Throttling & Live Breakpoint Interceptor
+- [x] Implement global network profiles in `internal/rules/`:
+  - Preset profiles: No Throttling, Slow 3G, Fast 3G, 4G LTE, High Latency Satellite, and Offline.
+  - Endpoints `GET /api/v1/throttle` and `POST /api/v1/throttle`.
+- [x] Implement live Breakpoint Drawer in `web/`:
+  - Visual notification when requests pause on breakpoint.
+  - In-flight editing of headers, status code, and body with "Resume" and "Drop" actions.
+
+### Task 12: JWT Auto-Decoder & Postman Collection v2.1 Export
+- [x] Implement JWT Decoder in `web/src/components/RequestDetailView.tsx`:
+  - Automatic detection of JWTs in `Authorization` headers, cookies, or payloads.
+  - Decoded Header and Payload inspector with expiration badge and human-readable timestamps.
+- [x] Implement `internal/storage/postman.go`:
+  - Strictly compliant Postman Collection v2.1.0 schema exporter.
+  - Endpoint `GET /api/v1/export/postman` and download card in `ExportModal.tsx`.
+
+### Task 13: 1-Click System Proxy & Global Keyboard Shortcuts
+- [x] Implement native System Proxy controller:
+  - Windows registry WinINet configuration.
+  - macOS networksetup configuration.
+  - CLI subcommands: `trafficlens proxy enable`, `disable`, `status`.
+  - API endpoint `POST /api/v1/system-proxy/toggle`.
+  - Toggle in Navbar in Web Studio.
+- [x] Implement Global Keyboard Shortcuts in `web/`:
+  - Space (pause/resume), Ctrl+K (search), Backspace (clear), Arrows (table navigation), Esc (close).

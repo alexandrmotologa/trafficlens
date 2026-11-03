@@ -10,11 +10,14 @@ TrafficLens runs as a local Man-in-the-Middle (MITM) proxy on port 9090 and prov
 
 - **MITM Proxy Engine (`:9090`)**: Intercepts HTTP/1.1, HTTP/2, WebSocket, gRPC-Web, and Server-Sent Events (SSE).
 - **Automated Root CA Trust**: Generates ECDSA P-256 root certificates and installs them directly into the Windows Root Store, macOS Keychain, and Linux ca-certificates.
-- **Mobile Device Gateway**: Serves the root certificate at `http://traffic.lens/ca.crt` or `http://<ip>:9090/ca.crt` for mobile devices and emulators.
+- **1-Click System Proxy**: Configures Windows WinINet and macOS networksetup proxy settings instantly via CLI or web UI toggle.
+- **Map Local & Map Remote**: Replaces remote endpoints with local disk files or redirects traffic to local staging servers.
+- **SSL Passthrough**: Whitelists certificate-pinned domains to establish transparent TCP tunnels without TLS termination.
+- **Upstream Proxy Chaining**: Chained forwarding through enterprise SOCKS5 or HTTP upstream proxies.
 - **Rules and Mock Engine**: Matches traffic by URL regex, HTTP method, and headers to override status codes, inject mock JSON bodies, alter headers, or throttle bandwidth.
 - **Live Breakpoints**: Pauses matching requests or responses to let developers inspect and modify payloads before forwarding or dropping them.
-- **Inspector Studio (`:9091`)**: Virtualized packet stream, collapsible JSON tree, hex viewer, raw viewer, and bidirectional WebSocket frame chronology.
-- **Diff and Export Suite**: Compares two captured responses side by side, replays captured requests, and exports traffic to HAR 1.2, cURL, or OpenAPI 3.0 specifications.
+- **Inspector Studio (`:9091`)**: Virtualized packet stream, collapsible JSON tree, hex viewer, raw viewer, JWT claims decoder, and bidirectional WebSocket frame chronology.
+- **Diff and Export Suite**: Compares two captured responses side by side, replays captured requests, and exports traffic to HAR 1.2, cURL, OpenAPI 3.0, or Postman Collection v2.1.
 - **Single Binary**: The React 19 web interface compiles into the Go binary with zero external runtime dependencies.
 
 ## Architecture
@@ -78,13 +81,30 @@ Start the proxy on port 9090 and the web studio on port 9091:
 trafficlens start
 ```
 
-Custom ports can be specified:
+Custom ports and upstream proxy chaining can be specified:
 
 ```bash
-trafficlens start --port 9090 --web-port 9091
+trafficlens start --port 9090 --web-port 9091 --upstream-proxy socks5://127.0.0.1:1080
 ```
 
 Open `http://localhost:9091` in your browser to view the web studio.
+
+### Native System Proxy Configuration
+
+TrafficLens can configure operating system proxy settings with a single command:
+
+```bash
+# Enable system proxy routing to TrafficLens on port 9090
+trafficlens proxy enable
+
+# Check current operating system proxy configuration
+trafficlens proxy status
+
+# Disable system proxy routing and restore original network settings
+trafficlens proxy disable
+```
+
+The system proxy can also be toggled with one click from the top navigation bar inside the Web Studio.
 
 ### Installing the Root CA Certificate
 
@@ -124,6 +144,16 @@ curl --proxy http://127.0.0.1:9090 https://api.github.com/users/octocat
 1. Set the Wi-Fi proxy on your phone to your workstation IP and port `9090`.
 2. Open Safari or Chrome on the mobile device and navigate to `http://traffic.lens/ca.crt`.
 3. Download the certificate and trust it in the system settings.
+
+### Web Studio Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Pause or resume live stream capture |
+| `Ctrl + K` / `Cmd + K` | Focus quick search filter |
+| `Backspace` / `Del` | Clear captured session history |
+| `Up` / `Down` | Navigate through captured sessions |
+| `Escape` | Close active modal or dismiss open detail inspector |
 
 ## Documentation
 

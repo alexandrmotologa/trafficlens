@@ -11,6 +11,9 @@ import {
   FileText,
   Binary,
   Radio,
+  KeyRound,
+  ShieldCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import { Session, WebSocketFrame } from '../types';
 
@@ -27,7 +30,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
 }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'headers' | 'payload' | 'reqBody' | 'ws' | 'grpc'>('payload');
+  const [activeTab, setActiveTab] = useState<'overview' | 'headers' | 'payload' | 'reqBody' | 'ws' | 'grpc' | 'jwt'>('payload');
   const [payloadSubTab, setPayloadSubTab] = useState<'json' | 'raw' | 'hex'>('json');
   const [copiedCurl, setCopiedCurl] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
@@ -111,6 +114,8 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
   }
 
   if (!session) return null;
+
+  const detectedJWT = findJWT(session);
 
   return (
     <div className="w-[580px] border-l border-dark-600 bg-dark-800 flex flex-col h-full font-mono text-xs select-text">
@@ -241,6 +246,20 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
             }`}
           >
             gRPC-Web
+          </button>
+        )}
+
+        {detectedJWT && (
+          <button
+            onClick={() => setActiveTab('jwt')}
+            className={`px-3 py-2 border-b-2 font-medium transition-colors flex items-center gap-1 ${
+              activeTab === 'jwt'
+                ? 'border-emerald-400 text-emerald-400'
+                : 'border-transparent text-emerald-400/80 hover:text-emerald-300'
+            }`}
+          >
+            <KeyRound className="w-3 h-3" />
+            <span>JWT</span>
           </button>
         )}
       </div>
@@ -472,10 +491,127 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
             ))}
           </div>
         )}
+
+        {activeTab === 'jwt' && detectedJWT && (
+          <JWTInspectorView token={detectedJWT} />
+        )}
       </div>
     </div>
   );
 };
+
+function findJWT(session: Session): string | null {
+  const jwtRegex = /eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]+/g;
+
+  // Check Authorization request header
+  const authHeader = session.requestHeaders?.['Authorization']?.[0] || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token.split('.').length === 3) return token;
+  }
+
+  // Check Cookie header
+  const cookieHeader = session.requestHeaders?.['Cookie']?.[0] || '';
+  const matchCookie = cookieHeader.match(jwtRegex);
+  if (matchCookie) return matchCookie[0];
+
+  // Check response body
+  const bodyText = session.responseBody || session.responseBodyStr || '';
+  const matchBody = bodyText.match(jwtRegex);
+  if (matchBody) return matchBody[0];
+
+  return null;
+}
+
+function parseBase64Url(str: string): string {
+  let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4) {
+    base64 += '=';
+  }
+  return decodeURIComponent(
+    atob(base64)
+      .split('')
+      .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+      .join('')
+  );
+}
+
+function JWTInspectorView({ token }: { token: string }) {
+  const [copied, setCopied] = useState(false);
+
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) throw new Error('Invalid JWT format');
+
+    const header = JSON.parse(parseBase64Url(parts[0]));
+    const payload = JSON.parse(parseBase64Url(parts[1]));
+
+    const now = Math.floor(Date.now() / 1000);
+    const exp = payload.exp as number | undefined;
+    const isExpired = exp ? exp < now : false;
+    const expText = exp
+      ? isExpired
+        ? `Expired (${new Date(exp * 1000).toLocaleString()})`
+        : `Valid (Expires ${new Date(exp * 1000).toLocaleString()})`
+      : 'No expiration set';
+
+    return (
+      <div className="flex flex-col gap-3 font-mono text-[11px]">
+        {/* Token status banner */}
+        <div
+          className={`p-2.5 rounded border flex items-center justify-between ${
+            isExpired
+              ? 'bg-rose-950/40 border-rose-800 text-rose-300'
+              : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {isExpired ? <ShieldAlert className="w-4 h-4 text-rose-400" /> : <ShieldCheck className="w-4 h-4 text-emerald-400" />}
+            <span className="font-bold">{expText}</span>
+          </div>
+
+          <button
+            onClick={async () => {
+              await navigator.clipboard.writeText(token);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+            className="flex items-center gap-1 px-2 py-0.5 rounded bg-dark-700 hover:bg-dark-600 text-slate-300 text-[10px]"
+          >
+            {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+            <span>{copied ? 'Copied' : 'Copy Token'}</span>
+          </button>
+        </div>
+
+        {/* Decoded Header */}
+        <div>
+          <h4 className="text-slate-400 font-semibold mb-1 uppercase tracking-wider text-[10px]">
+            Decoded Header (Algorithm &amp; Type)
+          </h4>
+          <div className="bg-dark-900 rounded border border-dark-600/60 p-2.5 text-sky-300">
+            <pre className="whitespace-pre-wrap">{JSON.stringify(header, null, 2)}</pre>
+          </div>
+        </div>
+
+        {/* Decoded Payload */}
+        <div>
+          <h4 className="text-slate-400 font-semibold mb-1 uppercase tracking-wider text-[10px]">
+            Decoded Payload &amp; Claims
+          </h4>
+          <div className="bg-dark-900 rounded border border-dark-600/60 p-2.5 text-purple-300">
+            <pre className="whitespace-pre-wrap">{JSON.stringify(payload, null, 2)}</pre>
+          </div>
+        </div>
+      </div>
+    );
+  } catch (err: any) {
+    return (
+      <div className="p-4 text-rose-400 bg-dark-900 rounded border border-rose-800">
+        Failed to parse JWT: {err.message}
+      </div>
+    );
+  }
+}
 
 function JsonFormattedView({ content }: { content: string }) {
   try {

@@ -31,6 +31,8 @@ func main() {
 		runStart(os.Args[2:])
 	case "ca":
 		runCA(os.Args[2:])
+	case "proxy":
+		runProxy(os.Args[2:])
 	case "version", "-v", "--version":
 		fmt.Printf("TrafficLens v%s\n", version)
 	case "help", "-h", "--help":
@@ -55,6 +57,9 @@ func printUsage() {
 	fmt.Println()
 	fmt.Println("Commands:")
 	fmt.Println("  start                  Start MITM proxy and web studio (default)")
+	fmt.Println("  proxy enable [--port]  Set TrafficLens as native operating system proxy")
+	fmt.Println("  proxy disable          Disable native operating system proxy")
+	fmt.Println("  proxy status           Check system proxy configuration")
 	fmt.Println("  ca trust               Install Root CA into operating system trust store")
 	fmt.Println("  ca status              Check if Root CA is trusted on this machine")
 	fmt.Println("  ca export [--out file] Export Root CA certificate to file")
@@ -63,6 +68,7 @@ func printUsage() {
 	fmt.Println("Options for 'start':")
 	fmt.Println("  --port int             Proxy listening port (default: 9090)")
 	fmt.Println("  --web-port int         Web studio and API port (default: 9091)")
+	fmt.Println("  --upstream-proxy str   Chain through corporate/SOCKS5 proxy (e.g. socks5://127.0.0.1:9050)")
 	fmt.Println("  --insecure-tls         Skip TLS verification for development upstreams")
 	fmt.Println("  --ca-dir string        Custom directory for CA certificate and key")
 }
@@ -71,6 +77,7 @@ func runStart(args []string) {
 	fs := flag.NewFlagSet("start", flag.ExitOnError)
 	port := fs.Int("port", 9090, "Proxy listening port")
 	webPort := fs.Int("web-port", 9091, "Web studio port")
+	upstreamProxy := fs.String("upstream-proxy", "", "Upstream proxy URL (http, https, or socks5)")
 	insecureTLS := fs.Bool("insecure-tls", false, "Allow insecure upstream TLS certificates")
 	caDir := fs.String("ca-dir", "", "Custom directory for CA storage")
 	_ = fs.Parse(args)
@@ -98,12 +105,13 @@ func runStart(args []string) {
 
 	// Proxy Server
 	proxyServer, err := proxy.NewServer(proxy.ServerConfig{
-		Addr:        proxyAddr,
-		CA:          ca,
-		CertManager: cm,
-		Storage:     buf,
-		Rules:       ruleMgr,
-		InsecureTLS: *insecureTLS,
+		Addr:             proxyAddr,
+		CA:               ca,
+		CertManager:      cm,
+		Storage:          buf,
+		Rules:            ruleMgr,
+		InsecureTLS:      *insecureTLS,
+		UpstreamProxyURL: *upstreamProxy,
 		OnSessionCreated: func(s *storage.Session) {
 			hub.BroadcastSessionCreated(s)
 		},
@@ -112,6 +120,9 @@ func runStart(args []string) {
 		},
 		OnWebSocketFrame: func(sessionID string, frame storage.WebSocketFrame) {
 			hub.BroadcastWebSocketFrame(sessionID, frame)
+		},
+		OnBreakpointPaused: func(bp *rules.PendingBreakpoint) {
+			hub.BroadcastBreakpointPaused(bp)
 		},
 	})
 	if err != nil {
@@ -226,6 +237,51 @@ func runCA(args []string) {
 
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown ca subcommand: %s\n", sub)
+		os.Exit(1)
+	}
+}
+
+func runProxy(args []string) {
+	if len(args) == 0 {
+		fmt.Println("Usage: trafficlens proxy [enable|disable|status]")
+		os.Exit(1)
+	}
+
+	sub := args[0]
+	switch sub {
+	case "enable":
+		fs := flag.NewFlagSet("proxy enable", flag.ExitOnError)
+		port := fs.Int("port", 9090, "Proxy port")
+		_ = fs.Parse(args[1:])
+
+		addr := fmt.Sprintf("127.0.0.1:%d", *port)
+		if err := proxy.SetSystemProxy(addr, true); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to enable system proxy: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("System proxy ENABLED and pointing to %s\n", addr)
+
+	case "disable":
+		if err := proxy.SetSystemProxy("", false); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to disable system proxy: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("System proxy DISABLED.")
+
+	case "status":
+		enabled, addr, err := proxy.IsSystemProxyEnabled()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to inspect system proxy: %v\n", err)
+			os.Exit(1)
+		}
+		if enabled {
+			fmt.Printf("System proxy is currently ENABLED (Address: %s)\n", addr)
+		} else {
+			fmt.Println("System proxy is currently DISABLED.")
+		}
+
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown proxy subcommand: %s\n", sub)
 		os.Exit(1)
 	}
 }

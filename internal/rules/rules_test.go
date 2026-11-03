@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -145,3 +147,40 @@ func TestBreakpointPauseResume(t *testing.T) {
 		t.Errorf("unexpected modification received: %+v", mod)
 	}
 }
+
+func TestMapLocalAndRemote(t *testing.T) {
+	// 1. Test LoadLocalFile
+	tempFile, err := os.CreateTemp("", "test-map-local-*.json")
+	if err != nil {
+		t.Fatalf("failed to create temp file: %v", err)
+	}
+	defer os.Remove(tempFile.Name())
+
+	sampleData := `{"status":"mocked_locally","version":2}`
+	_, _ = tempFile.WriteString(sampleData)
+	tempFile.Close()
+
+	data, contentType, err := LoadLocalFile(tempFile.Name())
+	if err != nil {
+		t.Fatalf("LoadLocalFile failed: %v", err)
+	}
+	if string(data) != sampleData {
+		t.Errorf("expected sample data, got %s", string(data))
+	}
+	if !strings.Contains(contentType, "json") {
+		t.Errorf("expected json content-type, got %s", contentType)
+	}
+
+	// 2. Test RewriteRemoteURL
+	orig := "https://api.stripe.com/v1/charges?customer=cus_123"
+	target := "http://localhost:4000/mock-gateway"
+	rewritten, err := RewriteRemoteURL(orig, target)
+	if err != nil {
+		t.Fatalf("RewriteRemoteURL failed: %v", err)
+	}
+	expected := "http://localhost:4000/mock-gateway/v1/charges?customer=cus_123"
+	if rewritten != expected {
+		t.Errorf("expected %s, got %s", expected, rewritten)
+	}
+}
+

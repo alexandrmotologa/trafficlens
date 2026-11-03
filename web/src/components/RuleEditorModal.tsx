@@ -20,6 +20,10 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
   const [overrideBody, setOverrideBody] = useState<string>('');
   const [delayMs, setDelayMs] = useState<string>('0');
   const [setCors, setSetCors] = useState<boolean>(false);
+  const [mapLocalPath, setMapLocalPath] = useState<string>('');
+  const [mapRemoteURL, setMapRemoteURL] = useState<string>('');
+  const [isBreakpoint, setIsBreakpoint] = useState<boolean>(false);
+  const [sslPassthrough, setSslPassthrough] = useState<boolean>(false);
 
   const loadRules = async () => {
     try {
@@ -91,6 +95,10 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
         overrideBody: overrideBody || undefined,
         delayMs: delayMs ? parseInt(delayMs, 10) : undefined,
         setHeaders: Object.keys(headers).length > 0 ? headers : undefined,
+        mapLocalPath: mapLocalPath || undefined,
+        mapRemoteURL: mapRemoteURL || undefined,
+        isBreakpoint: isBreakpoint || undefined,
+        sslPassthrough: sslPassthrough || undefined,
       },
     };
 
@@ -120,9 +128,14 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
     setOverrideBody('');
     setDelayMs('0');
     setSetCors(false);
+    setMapLocalPath('');
+    setMapRemoteURL('');
+    setIsBreakpoint(false);
+    setSslPassthrough(false);
   };
 
-  const applyPreset = (preset: '500' | 'cors' | '3g' | '404') => {
+  const applyPreset = (preset: '500' | 'cors' | '3g' | '404' | 'mapLocal' | 'mapRemote' | 'passthrough' | 'breakpoint') => {
+    resetForm();
     switch (preset) {
       case '500':
         setRuleName('Simulate 500 Outage');
@@ -141,6 +154,26 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
       case '3g':
         setRuleName('Slow 3G Simulation (500ms Delay)');
         setDelayMs('500');
+        break;
+      case 'mapLocal':
+        setRuleName('Map Local JSON File');
+        setUrlPattern('*://api.example.com/v1/user*');
+        setMapLocalPath('C:/mock/data.json');
+        break;
+      case 'mapRemote':
+        setRuleName('Map Remote to Localhost');
+        setUrlPattern('*://api.production.com/*');
+        setMapRemoteURL('http://localhost:3000');
+        break;
+      case 'passthrough':
+        setRuleName('SSL Passthrough (Skip Decryption)');
+        setUrlPattern('*://*.apple.com/*');
+        setSslPassthrough(true);
+        break;
+      case 'breakpoint':
+        setRuleName('Interactive Breakpoint (Pause & Edit)');
+        setUrlPattern('*://api.example.com/checkout*');
+        setIsBreakpoint(true);
         break;
     }
   };
@@ -251,7 +284,7 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
             <form onSubmit={handleCreateRule} className="flex flex-col gap-4">
               <div className="flex items-center justify-between border-b border-dark-600 pb-2">
                 <span className="font-bold text-white text-sm">Create New Interception Rule</span>
-                <div className="flex items-center gap-2 text-[10px]">
+                <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
                   <span className="text-slate-400">Presets:</span>
                   <button
                     type="button"
@@ -273,6 +306,34 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
                     className="px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800"
                   >
                     Slow 3G
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('mapLocal')}
+                    className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800"
+                  >
+                    Map Local
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('mapRemote')}
+                    className="px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800"
+                  >
+                    Map Remote
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('passthrough')}
+                    className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
+                  >
+                    SSL Passthrough
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('breakpoint')}
+                    className="px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800"
+                  >
+                    Breakpoint
                   </button>
                 </div>
               </div>
@@ -352,17 +413,69 @@ export const RuleEditorModal: React.FC<RuleEditorModalProps> = ({ onClose, onRul
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="setCors"
-                  checked={setCors}
-                  onChange={(e) => setSetCors(e.target.checked)}
-                  className="rounded bg-dark-700 border-dark-600 text-sky-500"
-                />
-                <label htmlFor="setCors" className="text-slate-300 cursor-pointer">
-                  Inject CORS headers (<code className="text-sky-300">Access-Control-Allow-Origin: *</code>)
-                </label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1">Map Local File Path (Optional)</label>
+                  <input
+                    type="text"
+                    value={mapLocalPath}
+                    onChange={(e) => setMapLocalPath(e.target.value)}
+                    placeholder="e.g. C:/mocks/users.json"
+                    className="w-full bg-dark-900 border border-dark-600 rounded px-2.5 py-1.5 text-emerald-300 font-mono text-[11px]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Map Remote Destination (Optional)</label>
+                  <input
+                    type="text"
+                    value={mapRemoteURL}
+                    onChange={(e) => setMapRemoteURL(e.target.value)}
+                    placeholder="e.g. http://localhost:3000"
+                    className="w-full bg-dark-900 border border-dark-600 rounded px-2.5 py-1.5 text-indigo-300 font-mono text-[11px]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-1 border-t border-dark-700">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="setCors"
+                    checked={setCors}
+                    onChange={(e) => setSetCors(e.target.checked)}
+                    className="rounded bg-dark-700 border-dark-600 text-sky-500"
+                  />
+                  <label htmlFor="setCors" className="text-slate-300 cursor-pointer">
+                    Inject CORS headers (<code className="text-sky-300">Access-Control-Allow-Origin: *</code>)
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="isBreakpoint"
+                    checked={isBreakpoint}
+                    onChange={(e) => setIsBreakpoint(e.target.checked)}
+                    className="rounded bg-dark-700 border-dark-600 text-amber-500"
+                  />
+                  <label htmlFor="isBreakpoint" className="text-slate-300 cursor-pointer">
+                    Enable Breakpoint (Pause in-flight requests for live inspection &amp; editing)
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="sslPassthrough"
+                    checked={sslPassthrough}
+                    onChange={(e) => setSslPassthrough(e.target.checked)}
+                    className="rounded bg-dark-700 border-dark-600 text-slate-400"
+                  />
+                  <label htmlFor="sslPassthrough" className="text-slate-300 cursor-pointer">
+                    SSL Passthrough (Bypass TLS MITM decryption; tunnel raw TCP)
+                  </label>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-dark-600">

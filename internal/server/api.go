@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexandrmotologa/trafficlens/internal/certs"
+	"github.com/alexandrmotologa/trafficlens/internal/proxy"
 	"github.com/alexandrmotologa/trafficlens/internal/rules"
 	"github.com/alexandrmotologa/trafficlens/internal/storage"
 )
@@ -62,7 +63,15 @@ func (a *APIServer) routes() {
 	// Exports & Diff
 	a.mux.HandleFunc("/api/v1/export/har", a.handleExportHAR)
 	a.mux.HandleFunc("/api/v1/export/openapi", a.handleExportOpenAPI)
+	a.mux.HandleFunc("/api/v1/export/postman", a.handleExportPostman)
 	a.mux.HandleFunc("/api/v1/diff", a.handleDiff)
+
+	// Throttling
+	a.mux.HandleFunc("/api/v1/throttle", a.handleThrottle)
+
+	// System Proxy
+	a.mux.HandleFunc("/api/v1/system-proxy/status", a.handleSystemProxyStatus)
+	a.mux.HandleFunc("/api/v1/system-proxy/toggle", a.handleSystemProxyToggle)
 
 	// Rules
 	a.mux.HandleFunc("/api/v1/rules", a.handleRules)
@@ -475,6 +484,95 @@ func (a *APIServer) handleCADownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="trafficlens-ca.crt"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(a.cfg.CA.CertPEM)
+}
+
+func (a *APIServer) handleExportPostman(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	sessions := a.cfg.Storage.GetAllFull()
+	data, err := storage.ExportToPostman(sessions, "TrafficLens Collection")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="trafficlens-postman-collection.json"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (a *APIServer) handleThrottle(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		delay, kbps := a.cfg.Rules.GetGlobalThrottle()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"delayMs":       delay,
+			"rateLimitKbps": kbps,
+		})
+
+	case http.MethodPost:
+		var payload struct {
+			DelayMs       int `json:"delayMs"`
+			RateLimitKbps int `json:"rateLimitKbps"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		a.cfg.Rules.SetGlobalThrottle(payload.DelayMs, payload.RateLimitKbps)
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"success":       true,
+			"delayMs":       payload.DelayMs,
+			"rateLimitKbps": payload.RateLimitKbps,
+		})
+
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (a *APIServer) handleSystemProxyStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	enabled, addr, _ := proxy.IsSystemProxyEnabled()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"enabled": enabled,
+		"address": addr,
+	})
+}
+
+func (a *APIServer) handleSystemProxyToggle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var payload struct {
+		Enable bool `json:"enable"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&payload)
+
+	err := proxy.SetSystemProxy(a.cfg.ProxyAddr, payload.Enable)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			"success": false,
+			"error":   err.Error(),
+		})
+		return
+	}
+
+	enabled, addr, _ := proxy.IsSystemProxyEnabled()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"enabled": enabled,
+		"address": addr,
+	})
 }
 
 func writeJSON(w http.ResponseWriter, code int, val interface{}) {

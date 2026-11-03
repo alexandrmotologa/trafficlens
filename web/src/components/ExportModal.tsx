@@ -67,6 +67,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose, totalSessions
               Export OpenAPI
             </a>
           </div>
+
+          {/* Postman Collection v2.1 Export */}
+          <div className="p-4 bg-dark-900 rounded border border-dark-600/60 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <FileCode className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-white text-sm">Postman Collection (v2.1.0)</h4>
+                <p className="text-slate-400 text-xs mt-0.5">
+                  Organized by domain into folders with headers, query params, and JSON bodies ready to import.
+                </p>
+              </div>
+            </div>
+
+            <a
+              href="/api/v1/export/postman"
+              download="trafficlens-postman-collection.json"
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded text-xs font-semibold shrink-0 transition-colors"
+            >
+              Export Postman
+            </a>
+          </div>
         </div>
       </div>
     </div>

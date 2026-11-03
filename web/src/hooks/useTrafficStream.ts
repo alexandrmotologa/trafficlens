@@ -1,11 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { SessionSummary, ServerStatus } from '../types';
+import { SessionSummary, ServerStatus, PendingBreakpoint } from '../types';
 
 export function useTrafficStream() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [connected, setConnected] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [pendingBreakpoints, setPendingBreakpoints] = useState<PendingBreakpoint[]>([]);
+  const [systemProxyEnabled, setSystemProxyEnabled] = useState<boolean>(false);
+  const [throttlePreset, setThrottlePreset] = useState<string>('none');
 
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
@@ -19,6 +22,30 @@ export function useTrafficStream() {
       }
     } catch {
       // Ignore initial load failure
+    }
+  }, []);
+
+  const fetchSystemProxyStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/system-proxy/status');
+      if (res.ok) {
+        const data = await res.json();
+        setSystemProxyEnabled(data.enabled);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const fetchBreakpoints = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/breakpoints');
+      if (res.ok) {
+        const data = await res.json();
+        setPendingBreakpoints(data);
+      }
+    } catch {
+      // Ignore
     }
   }, []);
 
@@ -36,6 +63,8 @@ export function useTrafficStream() {
 
   useEffect(() => {
     fetchStatus();
+    fetchSystemProxyStatus();
+    fetchBreakpoints();
     fetchSessions();
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -52,10 +81,21 @@ export function useTrafficStream() {
       };
 
       ws.onmessage = (event) => {
-        if (isPausedRef.current) return;
-
         try {
           const msg = JSON.parse(event.data);
+
+          if (msg.type === 'breakpoint_paused') {
+            setPendingBreakpoints((prev) => [msg.data, ...prev]);
+            return;
+          }
+
+          if (msg.type === 'breakpoint_resumed') {
+            setPendingBreakpoints((prev) => prev.filter((b) => b.id !== msg.data.id));
+            return;
+          }
+
+          if (isPausedRef.current) return;
+
           if (msg.type === 'session_created') {
             setSessions((prev) => [msg.data, ...prev].slice(0, 5000));
           } else if (msg.type === 'session_updated') {
@@ -80,14 +120,17 @@ export function useTrafficStream() {
 
     connect();
 
-    const statusInterval = setInterval(fetchStatus, 5000);
+    const statusInterval = setInterval(() => {
+      fetchStatus();
+      fetchSystemProxyStatus();
+    }, 5000);
 
     return () => {
       clearInterval(statusInterval);
       clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, [fetchStatus, fetchSessions]);
+  }, [fetchStatus, fetchSystemProxyStatus, fetchBreakpoints, fetchSessions]);
 
   const clearSessions = async () => {
     try {
@@ -112,6 +155,84 @@ export function useTrafficStream() {
     }
   };
 
+  const toggleSystemProxy = async () => {
+    try {
+      const nextState = !systemProxyEnabled;
+      const res = await fetch('/api/v1/system-proxy/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enable: nextState }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSystemProxyEnabled(data.enabled);
+      }
+    } catch (err) {
+      console.error('Failed to toggle system proxy', err);
+    }
+  };
+
+  const changeThrottle = async (preset: string) => {
+    setThrottlePreset(preset);
+    let delayMs = 0;
+    let rateLimitKbps = 0;
+
+    switch (preset) {
+      case 'slow3g':
+        delayMs = 400;
+        rateLimitKbps = 50;
+        break;
+      case 'fast3g':
+        delayMs = 150;
+        rateLimitKbps = 200;
+        break;
+      case '4g':
+        delayMs = 50;
+        rateLimitKbps = 1250;
+        break;
+      case 'offline':
+        delayMs = 10000;
+        rateLimitKbps = 0;
+        break;
+    }
+
+    try {
+      await fetch('/api/v1/throttle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ delayMs, rateLimitKbps }),
+      });
+    } catch (err) {
+      console.error('Failed to set throttle', err);
+    }
+  };
+
+  const resumeBreakpoint = async (id: string, body: string, headers: Record<string, string>) => {
+    try {
+      await fetch(`/api/v1/breakpoints/${id}/resume`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'resume', overrideBody: body, headers }),
+      });
+      setPendingBreakpoints((prev) => prev.filter((b) => b.id !== id));
+    } catch (err) {
+      console.error('Failed to resume breakpoint', err);
+    }
+  };
+
+  const dropBreakpoint = async (id: string) => {
+    try {
+      await fetch(`/api/v1/breakpoints/${id}/resume`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'drop' }),
+      });
+      setPendingBreakpoints((prev) => prev.filter((b) => b.id !== id));
+    } catch (err) {
+      console.error('Failed to drop breakpoint', err);
+    }
+  };
+
   return {
     sessions,
     connected,
@@ -121,5 +242,12 @@ export function useTrafficStream() {
     clearSessions,
     toggleBookmark,
     refetchStatus: fetchStatus,
+    pendingBreakpoints,
+    systemProxyEnabled,
+    toggleSystemProxy,
+    throttlePreset,
+    changeThrottle,
+    resumeBreakpoint,
+    dropBreakpoint,
   };
 }

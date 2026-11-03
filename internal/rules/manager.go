@@ -10,9 +10,11 @@ import (
 
 // Manager coordinates all mocking rules and breakpoints.
 type Manager struct {
-	mu          sync.RWMutex
-	rules       []*Rule
-	Breakpoints *BreakpointManager
+	mu                  sync.RWMutex
+	rules               []*Rule
+	Breakpoints         *BreakpointManager
+	globalDelayMs       int
+	globalRateLimitKbps int
 }
 
 // NewManager initializes an empty rule manager.
@@ -21,6 +23,40 @@ func NewManager() *Manager {
 		rules:       make([]*Rule, 0),
 		Breakpoints: NewBreakpointManager(),
 	}
+}
+
+// SetGlobalThrottle configures global latency delay and bandwidth cap across all proxy traffic.
+func (m *Manager) SetGlobalThrottle(delayMs, rateLimitKbps int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.globalDelayMs = delayMs
+	m.globalRateLimitKbps = rateLimitKbps
+}
+
+// GetGlobalThrottle retrieves the current global latency and bandwidth limits.
+func (m *Manager) GetGlobalThrottle() (int, int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.globalDelayMs, m.globalRateLimitKbps
+}
+
+// IsSSLPassthrough checks whether the target host matches any active SSL Passthrough rule.
+func (m *Manager) IsSSLPassthrough(host string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	req, err := http.NewRequest("CONNECT", fmt.Sprintf("https://%s", host), nil)
+	if err != nil {
+		return false
+	}
+	req.Host = host
+
+	for _, r := range m.rules {
+		if r.Enabled && r.Action.SSLPassthrough && r.Matches(req) {
+			return true
+		}
+	}
+	return false
 }
 
 // AddRule compiles and adds a new rule.

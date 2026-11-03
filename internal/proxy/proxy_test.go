@@ -279,3 +279,48 @@ func TestSSEParser(t *testing.T) {
 	}
 }
 
+func TestMapLocalInProxy(t *testing.T) {
+	tempFile, err := os.CreateTemp("", "proxy-maplocal-*.json")
+	if err != nil {
+		t.Fatalf("failed to create temp file: %v", err)
+	}
+	defer os.Remove(tempFile.Name())
+
+	_, _ = tempFile.WriteString(`{"local_mock":true,"data":[1,2,3]}`)
+	tempFile.Close()
+
+	proxyServer, _, buf, ruleMgr := setupTestProxy(t)
+
+	err = ruleMgr.AddRule(&rules.Rule{
+		ID:      "rule-maplocal",
+		Name:    "Map Local Test",
+		Enabled: true,
+		Match: rules.RuleMatch{
+			URLPattern: "*/api/mocked-data*",
+			Method:     "GET",
+		},
+		Action: rules.RuleAction{
+			MapLocalPath: tempFile.Name(),
+		},
+	})
+	if err != nil {
+		t.Fatalf("failed to add rule: %v", err)
+	}
+
+	req := httptest.NewRequest("GET", "http://example.com/api/mocked-data", nil)
+	rec := httptest.NewRecorder()
+
+	proxyServer.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"local_mock":true`) {
+		t.Errorf("expected map local response, got %s", rec.Body.String())
+	}
+	if buf.Count() != 1 {
+		t.Errorf("expected 1 session in storage, got %d", buf.Count())
+	}
+}
+
+

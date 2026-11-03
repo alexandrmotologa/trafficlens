@@ -6,7 +6,9 @@ import { DiffModal } from './components/DiffModal';
 import { RuleEditorModal } from './components/RuleEditorModal';
 import { CAInstallerModal } from './components/CAInstallerModal';
 import { ExportModal } from './components/ExportModal';
+import { BreakpointModal } from './components/BreakpointModal';
 import { useTrafficStream } from './hooks/useTrafficStream';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { Session, SessionSummary } from './types';
 
 export function App() {
@@ -19,6 +21,13 @@ export function App() {
     clearSessions,
     toggleBookmark,
     refetchStatus,
+    pendingBreakpoints,
+    systemProxyEnabled,
+    toggleSystemProxy,
+    throttlePreset,
+    changeThrottle,
+    resumeBreakpoint,
+    dropBreakpoint,
   } = useTrafficStream();
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -35,6 +44,16 @@ export function App() {
   const [rulesModalOpen, setRulesModalOpen] = useState<boolean>(false);
   const [caModalOpen, setCaModalOpen] = useState<boolean>(false);
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+  const [breakpointModalOpen, setBreakpointModalOpen] = useState<boolean>(false);
+
+  // Close all modals helper for Esc key
+  const closeAllModals = () => {
+    setDiffModalOpen(false);
+    setRulesModalOpen(false);
+    setCaModalOpen(false);
+    setExportModalOpen(false);
+    setBreakpointModalOpen(false);
+  };
 
   const toggleDiffSelection = (id: string) => {
     setDiffSelection((prev) => {
@@ -88,6 +107,19 @@ export function App() {
     });
   }, [sessions, methodFilter, statusFilter, protocolFilter, searchQuery]);
 
+  // Global Keyboard Shortcuts
+  useKeyboardShortcuts({
+    sessions: filteredSessions,
+    selectedSessionId,
+    setSelectedSessionId,
+    isPaused,
+    setIsPaused,
+    onClear: clearSessions,
+    onCloseModals: closeAllModals,
+  });
+
+  const activeBreakpoint = pendingBreakpoints.length > 0 ? pendingBreakpoints[0] : null;
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-dark-900 text-slate-100 font-sans">
       <Navbar
@@ -109,6 +141,12 @@ export function App() {
         onOpenRules={() => setRulesModalOpen(true)}
         onOpenCA={() => setCaModalOpen(true)}
         onOpenExport={() => setExportModalOpen(true)}
+        systemProxyEnabled={systemProxyEnabled}
+        onToggleSystemProxy={toggleSystemProxy}
+        throttlePreset={throttlePreset}
+        onChangeThrottle={changeThrottle}
+        pendingBreakpointsCount={pendingBreakpoints.length}
+        onOpenBreakpoints={() => setBreakpointModalOpen(true)}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -156,6 +194,15 @@ export function App() {
         <ExportModal
           onClose={() => setExportModalOpen(false)}
           totalSessions={sessions.length}
+        />
+      )}
+
+      {(breakpointModalOpen || pendingBreakpoints.length > 0) && activeBreakpoint && (
+        <BreakpointModal
+          breakpoint={activeBreakpoint}
+          onResume={resumeBreakpoint}
+          onDrop={dropBreakpoint}
+          onClose={() => setBreakpointModalOpen(false)}
         />
       )}
     </div>

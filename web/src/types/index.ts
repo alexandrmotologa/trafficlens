@@ -93,6 +93,29 @@ export interface RuleAction {
   delayMs?: number;
   rateLimitKbps?: number;
   isBreakpoint?: boolean;
+  mapLocalPath?: string;
+  mapRemoteURL?: string;
+  sslPassthrough?: boolean;
+}
+
+export interface PendingBreakpoint {
+  id: string;
+  sessionId: string;
+  url: string;
+  method: string;
+  headers: Record<string, string[]>;
+  body: string;
+  createdAt: string;
+}
+
+export interface SystemProxyStatus {
+  enabled: boolean;
+  address: string;
+}
+
+export interface ThrottleConfig {
+  delayMs: number;
+  rateLimitKbps: number;
 }
 
 export interface Rule {

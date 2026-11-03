@@ -62,6 +62,24 @@ Injects simulated network delay before response delivery:
 - `delayMs`: Fixed latency in milliseconds.
 - `rateLimitKbps`: Artificial bandwidth cap (e.g. 50 KB/s for 3G simulation).
 
+### Map Local
+Serves local disk files directly when a request matches a given pattern:
+- `mapLocalPath`: Absolute path to a file on disk (e.g. `C:\mocks\user.json` or `/etc/mock/data.xml`).
+- MIME type is inferred automatically from file extension or content sniffing.
+- Useful for mocking static JSON schemas or media assets during frontend development before backend implementation.
+
+### Map Remote
+Transparently rewrites and forwards requests to another host or target path:
+- `mapRemoteURL`: Destination URL (e.g. `http://localhost:3000` or `https://staging.internal.net/api`).
+- Preserves or transforms URL query strings and nested paths according to destination target.
+- Useful for redirecting production API traffic to a local development server without altering client configuration.
+
+### SSL Passthrough (Bypass)
+Bypasses TLS termination for sensitive or certificate-pinned domains:
+- In HTTP CONNECT handling, TrafficLens initiates a raw TCP tunnel without negotiating TLS.
+- Upstream certificate validation and pinning remain intact between the client and server.
+- Useful for banking applications, telemetry services, or Apple Push Notification connections.
+
 ## Breakpoints
 
 Breakpoints temporarily pause matching requests or responses:
