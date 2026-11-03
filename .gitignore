@@ -5,7 +5,6 @@
 *.so
 *.dylib
 bin/
-dist/
 
 # Test binary, built with `go test -c`
 *.test
@@ -16,6 +15,7 @@ dist/
 # Dependency directories
 vendor/
 node_modules/
+web/node_modules/
 
 # Vite build output
 web/dist/

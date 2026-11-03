@@ -148,100 +148,100 @@ trafficlens/
 - [x] Register `trafficlens` in `mtlg-site` and `mtlglabs-space` portfolio catalogs.
 - [x] Initialize Git repository, create public GitHub repository `alexandrmotologa/trafficlens`.
 - [x] Set 13 topics covering domain, protocols, architecture, and technology stack.
-- [ ] Write humanized `README.md`, `LICENSE` (MIT), `.gitignore`, and technical documentation in `docs/`.
-- [ ] Initialize `go.mod` module definition for Go 1.23+.
+- [x] Write humanized `README.md`, `LICENSE` (MIT), `.gitignore`, and technical documentation in `docs/`.
+- [x] Initialize `go.mod` module definition for Go 1.23+.
 
 ### Task 2: Root CA Generation & System Trust Store Integration
-- [ ] Implement `internal/certs/ca.go`:
+- [x] Implement `internal/certs/ca.go`:
   - Generate 10-year ECDSA P-256 Root CA with BasicConstraints `isCA: true`.
   - Persist Root CA private key and certificate to user configuration directory (`~/.trafficlens/ca.crt`, `~/.trafficlens/ca.key`).
-- [ ] Implement `internal/certs/leaf.go`:
+- [x] Implement `internal/certs/leaf.go`:
   - On-demand leaf certificate generation for intercepted domains with Subject Alternative Name (SAN) support.
   - Thread-safe LRU cache with expiration to keep TLS handshake overhead under 1 millisecond.
-- [ ] Implement OS trust installers:
+- [x] Implement OS trust installers:
   - `trust_windows.go`: `certutil.exe -addstore -f "ROOT" <ca.crt>`.
   - `trust_darwin.go`: `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <ca.crt>`.
   - `trust_linux.go`: Copy to `/usr/local/share/ca-certificates/` and invoke `update-ca-certificates`.
   - Cross-platform check function `IsCATrusted()` and removal function `UninstallCA()`.
-- [ ] Unit tests verifying certificate generation, signing validation, and leaf caching.
+- [x] Unit tests verifying certificate generation, signing validation, and leaf caching.
 
 ### Task 3: MITM Proxy Engine & Protocol Decoders
-- [ ] Implement `internal/proxy/server.go`:
+- [x] Implement `internal/proxy/server.go`:
   - TCP proxy listener on port 9090.
   - Handling of plain HTTP proxy requests (`GET http://domain.com/path`).
   - Handling of HTTPS `CONNECT` tunnels with dynamic TLS interception.
   - Internal portal interceptor: requests to `http://traffic.lens/ca.crt` or `http://trafficlens.local/` directly return the Root CA certificate.
-- [ ] Implement `internal/proxy/forwarder.go`:
+- [x] Implement `internal/proxy/forwarder.go`:
   - Upstream HTTP transport with connection pooling and configurable TLS verification.
   - Automatic decompression of gzipped, deflated, and brotli payloads for inspection, while maintaining stream integrity.
-- [ ] Implement `internal/proxy/websocket.go`:
+- [x] Implement `internal/proxy/websocket.go`:
   - Interception of `101 Switching Protocols` handshake.
   - Bidirectional packet sniffer capturing text, binary, ping, pong, and close frames.
-- [ ] Implement `internal/proxy/sse.go`:
+- [x] Implement `internal/proxy/sse.go`:
   - Incremental chunk parsing for `text/event-stream` responses.
-- [ ] Implement `internal/proxy/grpc_web.go`:
+- [x] Implement `internal/proxy/grpc_web.go`:
   - Frame extractor for 5-byte length-prefixed gRPC-Web messages and trailer extraction.
-- [ ] Integration tests verifying plain HTTP forwarding, HTTPS TLS termination, and WebSocket frame capture.
+- [x] Integration tests verifying plain HTTP forwarding, HTTPS TLS termination, and WebSocket frame capture.
 
 ### Task 4: Rules Engine, Throttler & Breakpoint System
-- [ ] Implement `internal/rules/matcher.go`:
+- [x] Implement `internal/rules/matcher.go`:
   - Evaluation of URL glob and regex patterns, HTTP methods, hostnames, and request headers.
-- [ ] Implement `internal/rules/rewriter.go`:
+- [x] Implement `internal/rules/rewriter.go`:
   - Status code overrides (e.g. 500, 403, 429).
   - Response body substitution (custom JSON or plain text).
   - Header manipulation (injection, deletion, CORS header overrides).
   - Request parameter modifications.
-- [ ] Implement `internal/rules/throttler.go`:
+- [x] Implement `internal/rules/throttler.go`:
   - Artificial latency injection before response delivery.
   - Bandwidth throttling (bytes per second cap, 3G/4G simulation presets).
-- [ ] Implement `internal/rules/breakpoint.go`:
+- [x] Implement `internal/rules/breakpoint.go`:
   - In-flight request and response suspension.
   - Non-blocking channel signaling for manual UI modification, resume, or abort.
-- [ ] Unit tests for matcher evaluation, body rewriting, and latency controls.
+- [x] Unit tests for matcher evaluation, body rewriting, and latency controls.
 
 ### Task 5: Storage Ring Buffer, Exporters, Diff & Replay
-- [ ] Implement `internal/storage/ring_buffer.go`:
+- [x] Implement `internal/storage/ring_buffer.go`:
   - Thread-safe circular buffer holding up to 10,000 sessions with atomic counter and index eviction.
-- [ ] Implement `internal/storage/filter.go`:
+- [x] Implement `internal/storage/filter.go`:
   - Query filtering by method, status code range, content type, domain, and full-text search across headers and bodies.
-- [ ] Implement `internal/storage/har.go`:
+- [x] Implement `internal/storage/har.go`:
   - Export session collections to strictly compliant HAR 1.2 JSON documents.
-- [ ] Implement `internal/storage/curl.go`:
+- [x] Implement `internal/storage/curl.go`:
   - Generate executable cURL commands escaping headers, cookies, and payloads.
-- [ ] Implement `internal/storage/openapi.go`:
+- [x] Implement `internal/storage/openapi.go`:
   - Infer OpenAPI 3.0 path operations, query parameters, request schemas, and response schemas from captured sessions.
-- [ ] Implement `internal/storage/replay.go`:
+- [x] Implement `internal/storage/replay.go`:
   - Re-send captured requests directly through the proxy engine and record the resulting session.
-- [ ] Unit tests verifying ring buffer bounds, HAR export compliance, cURL generation, and OpenAPI inference.
+- [x] Unit tests verifying ring buffer bounds, HAR export compliance, cURL generation, and OpenAPI inference.
 
 ### Task 6: REST API & Real-Time Event Hub
-- [ ] Implement `internal/server/ws_hub.go`:
+- [x] Implement `internal/server/ws_hub.go`:
   - WebSocket hub broadcasting session creation, updates, and frame events to connected web clients.
-- [ ] Implement `internal/server/api.go`:
+- [x] Implement `internal/server/api.go`:
   - Endpoints for session listing, session details, clear, replay, and exports.
   - Endpoints for rules CRUD operations.
   - Endpoints for breakpoint management (resume/abort).
   - Endpoints for CA certificate status, install, and download.
   - Endpoints for two-session visual diff analysis.
-- [ ] Unit tests for REST endpoints and WebSocket client management.
+- [x] Unit tests for REST endpoints and WebSocket client management.
 
 ### Task 7: React 19 Web Studio
-- [ ] Initialize Vite + React 19 + TypeScript + Tailwind CSS application in `web/`.
-- [ ] Implement `PacketStreamTable`: Virtualized table displaying index, method, status badge, protocol, domain, path, mime type, size, duration, and timestamp.
-- [ ] Implement `RequestDetailView`: Tabbed inspector with Overview (timing waterfall), Headers, Payload (collapsible JSON tree, search, raw view, hex dump view).
-- [ ] Implement `WebSocketInspector` and `SSEInspector`: Real-time chronological frame viewers with opcode labels.
-- [ ] Implement `RuleEditorModal`: Complete modal interface to add, edit, test, and toggle rewrite and throttle rules.
-- [ ] Implement `BreakpointModal`: Interactive drawer for paused requests to review and edit headers and body before resuming.
-- [ ] Implement `DiffModal`: Side-by-side JSON and header comparison of two selected sessions.
-- [ ] Implement `CAInstallerModal`: Instructions for Windows, macOS, Linux, Android emulators, and mobile devices with download links.
-- [ ] Implement `ExportModal`: Download captured sessions as HAR 1.2 or OpenAPI 3.0 specification.
-- [ ] Embed compiled production frontend into Go binary via `go:embed`.
+- [x] Initialize Vite + React 19 + TypeScript + Tailwind CSS application in `web/`.
+- [x] Implement `PacketStreamTable`: Virtualized table displaying index, method, status badge, protocol, domain, path, mime type, size, duration, and timestamp.
+- [x] Implement `RequestDetailView`: Tabbed inspector with Overview (timing waterfall), Headers, Payload (collapsible JSON tree, search, raw view, hex dump view).
+- [x] Implement `WebSocketInspector` and `SSEInspector`: Real-time chronological frame viewers with opcode labels.
+- [x] Implement `RuleEditorModal`: Complete modal interface to add, edit, test, and toggle rewrite and throttle rules.
+- [x] Implement `BreakpointModal`: Interactive drawer for paused requests to review and edit headers and body before resuming.
+- [x] Implement `DiffModal`: Side-by-side JSON and header comparison of two selected sessions.
+- [x] Implement `CAInstallerModal`: Instructions for Windows, macOS, Linux, Android emulators, and mobile devices with download links.
+- [x] Implement `ExportModal`: Download captured sessions as HAR 1.2 or OpenAPI 3.0 specification.
+- [x] Embed compiled production frontend into Go binary via `go:embed`.
 
 ### Task 8: CLI Entrypoint, Integration & End-to-End Verification
-- [ ] Implement `cmd/trafficlens/main.go` supporting:
+- [x] Implement `cmd/trafficlens/main.go` supporting:
   - `trafficlens start --port 9090 --web-port 9091`
   - `trafficlens ca trust`
   - `trafficlens ca status`
   - `trafficlens ca export`
-- [ ] Comprehensive automated test suite validating the entire proxy pipeline under simulated loads.
-- [ ] Build single-binary distribution test.
+- [x] Comprehensive automated test suite validating the entire proxy pipeline under simulated loads.
+- [x] Build single-binary distribution test.
