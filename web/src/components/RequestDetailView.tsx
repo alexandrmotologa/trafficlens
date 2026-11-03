@@ -107,7 +107,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
 
   if (loading && !session) {
     return (
-      <div className="w-[540px] border-l border-dark-600 bg-dark-800 p-6 flex items-center justify-center text-slate-500 font-mono text-xs">
+      <div className="w-full absolute inset-0 z-20 md:static md:w-[520px] lg:w-[580px] border-l border-dark-600 bg-dark-800 p-6 flex items-center justify-center text-slate-500 font-mono text-xs">
         Loading session details...
       </div>
     );
@@ -118,7 +118,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
   const detectedJWT = findJWT(session);
 
   return (
-    <div className="w-[580px] border-l border-dark-600 bg-dark-800 flex flex-col h-full font-mono text-xs select-text">
+    <div className="w-full absolute inset-0 z-20 md:static md:w-[520px] lg:w-[580px] border-l border-dark-600 bg-dark-800 flex flex-col h-full font-mono text-xs select-text shadow-2xl md:shadow-none">
       {/* Top Header */}
       <div className="p-3 border-b border-dark-600 bg-dark-900/50 flex flex-col gap-2">
         <div className="flex items-center justify-between">

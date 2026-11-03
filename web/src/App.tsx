@@ -149,7 +149,7 @@ export function App() {
         onOpenBreakpoints={() => setBreakpointModalOpen(true)}
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden relative">
         <PacketStreamTable
           sessions={filteredSessions}
           selectedSessionId={selectedSessionId}

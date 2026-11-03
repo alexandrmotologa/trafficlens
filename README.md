@@ -1,10 +1,53 @@
-# TrafficLens
+<p align="center">
+  <img src="docs/images/logo.png?raw=true" alt="TrafficLens Logo" width="130" style="border-radius: 24px;" />
+</p>
 
-Cross-platform HTTP, HTTPS, WebSocket, gRPC-Web, and SSE debugging proxy with local TLS certificate management, dynamic rewrite rules, and traffic analysis studio.
+<h1 align="center">TrafficLens</h1>
+
+<p align="center">
+  <strong>Cross-platform debugging proxy, TLS interceptor, and traffic analysis studio.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/alexandrmotologa/trafficlens/releases"><img src="https://img.shields.io/github/v/release/alexandrmotologa/trafficlens?color=0284c7&style=flat-square" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-334155?style=flat-square" alt="License"></a>
+  <img src="https://img.shields.io/badge/go-1.23+-00add8?style=flat-square&logo=go" alt="Go Version">
+  <img src="https://img.shields.io/badge/react-19-61dafb?style=flat-square&logo=react" alt="React 19">
+</p>
+
+<p align="center">
+  <img src="docs/images/trafficlens_demo.gif?raw=true" alt="TrafficLens Interactive Demo" width="100%" />
+</p>
 
 ## Overview
 
 TrafficLens runs as a local Man-in-the-Middle (MITM) proxy on port 9090 and provides an interactive web studio on port 9091. It decrypts and inspects network traffic between client applications (iOS, Android, React, Electron, backend services) and external endpoints, with support for live request rewriting, artificial latency injection, and payload diffing.
+
+## Interface Tour
+
+<p align="center">
+  <img src="docs/images/trafficlens_dashboard.png?raw=true" alt="Live Packet Stream & JSON Tree Inspector" width="100%" />
+</p>
+
+<p align="center"><em>Live packet stream table with color-coded HTTP methods, status codes, and side-by-side formatted JSON payload inspector.</em></p>
+
+<p align="center">
+  <img src="docs/images/trafficlens_jwt_inspector.png?raw=true" alt="JWT Claims Inspector" width="100%" />
+</p>
+
+<p align="center"><em>Dedicated JWT claims inspector decoding headers, payload fields, issuer, and expiration date status in real time.</em></p>
+
+<p align="center">
+  <img src="docs/images/trafficlens_diff.png?raw=true" alt="Side-by-Side Response Diff" width="100%" />
+</p>
+
+<p align="center"><em>Structural diff viewer highlighting header additions, removals, and JSON payload variances between two selected sessions.</em></p>
+
+<p align="center">
+  <img src="docs/images/trafficlens_rules.png?raw=true" alt="Rules & Mock Engine" width="100%" />
+</p>
+
+<p align="center"><em>Rules and Mock Engine supporting Map Local file fixtures, 500 error simulation, and CORS header injection.</em></p>
 
 ## Features
 

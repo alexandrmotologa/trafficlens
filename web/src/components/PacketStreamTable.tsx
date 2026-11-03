@@ -61,7 +61,7 @@ export const PacketStreamTable: React.FC<PacketStreamTableProps> = ({
 
   return (
     <div className="flex-1 overflow-auto bg-dark-900 font-mono text-[11px]">
-      <table className="w-full text-left border-collapse">
+      <table className="w-full min-w-[720px] text-left border-collapse">
         <thead className="sticky top-0 bg-dark-800 text-slate-400 border-b border-dark-600 z-10 uppercase text-[10px] tracking-wider select-none">
           <tr>
             <th className="py-2 px-3 w-8 text-center">Diff</th>
