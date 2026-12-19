@@ -145,7 +145,7 @@ trafficlens/
 ## 3. Implementation Tasks & Subtasks
 
 ### Task 1: Repository Foundation, Documentation & Portfolio Integration
-- [x] Register `trafficlens` in `mtlg-site` and `mtlglabs-space` portfolio catalogs.
+- [x] Register `trafficlens` in portfolio catalog.
 - [x] Initialize Git repository, create public GitHub repository `alexandrmotologa/trafficlens`.
 - [x] Set 13 topics covering domain, protocols, architecture, and technology stack.
 - [x] Write humanized `README.md`, `LICENSE` (MIT), `.gitignore`, and technical documentation in `docs/`.
